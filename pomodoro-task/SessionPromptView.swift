@@ -35,6 +35,15 @@ struct SessionPromptView: View {
 
                     Spacer()
 
+                    // Shows the move, so it's obvious the slider opened where
+                    // the Task already was rather than at zero.
+                    if Int(progress) != prompt.initialProgress {
+                        Text("\(prompt.initialProgress)% →")
+                            .font(.caption)
+                            .monospacedDigit()
+                            .foregroundStyle(.tertiary)
+                    }
+
                     Text("\(Int(progress))%")
                         .font(.caption)
                         .monospacedDigit()
@@ -47,6 +56,24 @@ struct SessionPromptView: View {
                 Text("Notes — blockers, next steps")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+
+                // Last Session's note, read-only. The editor below starts empty
+                // because a note describes the Session that just ended, but
+                // seeing what you last wrote is exactly the context you want
+                // while writing the next one.
+                if !prompt.previousNote.isEmpty {
+                    ScrollView {
+                        Text(.renderedNote(prompt.previousNote))
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .frame(maxHeight: 46)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 4)
+                    .background(.quaternary.opacity(0.25), in: .rect(cornerRadius: 5))
+                }
 
                 // Plain text, raw markdown as typed. Rendered read-only in
                 // History; no live formatting while typing (ADR 0004).
@@ -76,5 +103,8 @@ struct SessionPromptView: View {
                 .keyboardShortcut(.return, modifiers: .command)
             }
         }
+        // Seeded here rather than in a `@State` initialiser, which would not
+        // re-run when SwiftUI reuses this view for the next Pomodoro's prompt.
+        .onAppear { progress = Double(prompt.initialProgress) }
     }
 }

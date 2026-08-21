@@ -69,6 +69,47 @@ final class DataStore {
         refreshCounts()
         refreshTasks()
         refreshHistory()
+        backfillTaskProgressFromHistory()
+    }
+
+    /// Seeds `progressPercent`/`lastNote` on Tasks written before Progress lived
+    /// on the Task, so their next prompt opens where they actually are rather
+    /// than back at zero.
+    ///
+    /// Naturally idempotent: it only touches Tasks whose Progress is still nil,
+    /// and filling one makes it non-nil. A Task with no logged Progress simply
+    /// stays nil and costs one lookup per launch.
+    ///
+    /// Matching by title snapshot is the fragile lookup ADR 0006 exists to
+    /// avoid, and is used here only because a one-time bridge has no better
+    /// handle. A Task renamed since its entries were written finds no match and
+    /// is left alone — the same outcome as no backfill at all, never a wrong one.
+    private func backfillTaskProgressFromHistory() {
+        let stale = (openTasks + completedTasks).filter { $0.progressPercent == nil }
+        guard !stale.isEmpty else { return }
+
+        var didChange = false
+
+        for task in stale {
+            let match = historyEntries.first {
+                $0.taskTitleSnapshot == task.title && $0.progressPercent != nil
+            }
+            guard let match else { continue }
+
+            task.progressPercent = match.progressPercent
+            if task.lastNote.isEmpty {
+                let lastNoted = historyEntries.first {
+                    $0.taskTitleSnapshot == task.title && !$0.note.isEmpty
+                }
+                task.lastNote = lastNoted?.note ?? ""
+            }
+            didChange = true
+        }
+
+        guard didChange else { return }
+
+        save()
+        refreshTasks()
     }
 
     // MARK: - Pomodoro counts
@@ -166,11 +207,30 @@ final class DataStore {
     /// prompt is still on screen. It is not a licence to rewrite History later —
     /// whether a past entry can be edited after the fact is still an open
     /// question.
-    func completePrompt(for entry: HistoryEntry, progressPercent: Int, note: String) {
+    /// - Parameter task: the Task credited at completion, or `nil` if the Session
+    ///   was untracked or the Task has since been deleted. Its current Progress
+    ///   and last note advance with the entry, in the same save.
+    func completePrompt(
+        for entry: HistoryEntry,
+        task: TaskItem?,
+        progressPercent: Int,
+        note: String
+    ) {
+        let trimmedNote = note.trimmingCharacters(in: .whitespacesAndNewlines)
+
         entry.progressPercent = progressPercent
-        entry.note = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        entry.note = trimmedNote
+
+        // History records what Progress *was* at this Pomodoro; the Task carries
+        // what it *is* now, which is what the next prompt opens on.
+        task?.progressPercent = progressPercent
+        if !trimmedNote.isEmpty {
+            task?.lastNote = trimmedNote
+        }
+
         save()
         refreshHistory()
+        refreshTasks()
     }
 
     /// Reloads the cached History list, newest first.

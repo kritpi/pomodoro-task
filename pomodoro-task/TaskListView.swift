@@ -162,11 +162,24 @@ private struct TaskRow: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
 
-            Text("\(task.completedPomodoros)/\(task.estimatedPomodoros)")
-                .font(.caption)
-                .monospacedDigit()
-                .foregroundStyle(isOverrun ? .orange : .secondary)
-                .help(isOverrun ? "Over the original estimate" : "Completed of estimated Pomodoros")
+            // Progress and the Pomodoro count sit side by side and are never
+            // merged into one bar or reconciled with each other (CONTEXT.md).
+            HStack(spacing: 4) {
+                Text("\(task.completedPomodoros)/\(task.estimatedPomodoros)")
+                    .foregroundStyle(isOverrun ? .orange : .secondary)
+                    .help(isOverrun ? "Over the original estimate" : "Completed of estimated Pomodoros")
+
+                if let progress = task.progressPercent {
+                    Text("·")
+                        .foregroundStyle(.quaternary)
+
+                    Text("\(progress)%")
+                        .foregroundStyle(.secondary)
+                        .help("Your last assessment of how done this task is")
+                }
+            }
+            .font(.caption)
+            .monospacedDigit()
 
             Button(action: onDelete) {
                 Image(systemName: "trash")

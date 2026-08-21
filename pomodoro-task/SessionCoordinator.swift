@@ -86,6 +86,15 @@ final class SessionCoordinator {
         if task === activeTask {
             activeTask = nil
         }
+
+        // An open prompt holds a reference to the Task it credited. Drop it
+        // rather than leave a deleted model reachable — the prompt stays usable
+        // and its Pomodoro stays counted, it just no longer has a Task to
+        // advance. Its History entry keeps the title snapshot (ADR 0003).
+        if pendingPrompt?.task === task {
+            pendingPrompt?.task = nil
+        }
+
         store.deleteTask(task)
     }
 
@@ -106,7 +115,15 @@ final class SessionCoordinator {
         // is nothing to attribute Progress to otherwise (CONTEXT.md).
         guard let creditedTask else { return }
 
-        pendingPrompt = PendingPrompt(entry: entry, taskTitle: creditedTask.title)
+        pendingPrompt = PendingPrompt(
+            entry: entry,
+            task: creditedTask,
+            taskTitle: creditedTask.title,
+            // Opens where the Task actually is, so a second Pomodoro nudges
+            // Progress forward instead of re-entering it from zero.
+            initialProgress: creditedTask.progressPercent ?? 0,
+            previousNote: creditedTask.lastNote
+        )
         onPromptRequested?()
     }
 
@@ -118,6 +135,7 @@ final class SessionCoordinator {
 
         store.completePrompt(
             for: pendingPrompt.entry,
+            task: pendingPrompt.task,
             progressPercent: progressPercent,
             note: note
         )
@@ -136,7 +154,19 @@ struct PendingPrompt {
     /// Already persisted; the prompt updates it in place.
     let entry: HistoryEntry
 
+    /// The Task this Pomodoro credited, whose Progress and last note the prompt
+    /// advances. Cleared if that Task is deleted while the prompt is open.
+    var task: TaskItem?
+
     /// Snapshotted so the prompt keeps naming the Task it credited even if the
-    /// Active Task changes underneath it.
+    /// Active Task changes underneath it — or the Task is deleted.
     let taskTitle: String
+
+    /// Where the slider opens: the Task's Progress as it stood before this
+    /// Pomodoro.
+    let initialProgress: Int
+
+    /// The Task's previous note, shown read-only as context. The editor itself
+    /// starts empty, since a note describes *this* Session.
+    let previousNote: String
 }

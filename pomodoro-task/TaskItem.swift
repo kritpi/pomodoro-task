@@ -23,6 +23,23 @@ final class TaskItem {
     /// reaching 100% or from the completed count reaching the estimate.
     var isCompleted: Bool
 
+    /// How done the Task is, 0-100, as last assessed at an end-of-session
+    /// prompt — `nil` until the first Pomodoro is logged against it.
+    ///
+    /// Genuinely Task state, not a cache of History: CONTEXT.md defines Progress
+    /// as "how done *a Task* is", which History merely samples at each Pomodoro.
+    /// Keeping it here is also what lets the next prompt open where the Task
+    /// actually is instead of back at zero. Never reconciled with
+    /// `completedPomodoros` — the two are shown independently.
+    var progressPercent: Int?
+
+    /// The most recent note written about this Task, shown read-only as context
+    /// in the next end-of-session prompt.
+    ///
+    /// Defaulted so SwiftData can migrate stores written before this property
+    /// existed without a mapping model.
+    var lastNote: String = ""
+
     /// Pomodoros credited to this Task, stored rather than derived from
     /// History.
     ///
@@ -38,12 +55,16 @@ final class TaskItem {
         title: String,
         estimatedPomodoros: Int = 1,
         completedPomodoros: Int = 0,
+        progressPercent: Int? = nil,
+        lastNote: String = "",
         isCompleted: Bool = false,
         createdAt: Date = .now
     ) {
         self.title = title
         self.estimatedPomodoros = estimatedPomodoros
         self.completedPomodoros = completedPomodoros
+        self.progressPercent = progressPercent
+        self.lastNote = lastNote
         self.isCompleted = isCompleted
         self.createdAt = createdAt
     }

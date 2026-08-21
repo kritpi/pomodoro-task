@@ -60,6 +60,15 @@ Design was locked before implementation in a grilling + domain-modeling session 
 - **`fastForwardToEnd()` is a `#if DEBUG` affordance** for reaching end-of-session behavior without waiting 25 minutes. Unlike `skip()` it takes the same path a natural completion does, so it *does* count and *does* raise the prompt — that is the point of it. It is debug-only because in a release build it would be a one-click way to inflate your own Pomodoro counts.
 - **An in-progress Session does not survive relaunch** — accepted limitation, deliberately not fixed. See `CONTEXT.md`.
 
+### Bug: Progress did not carry across Pomodoros (fixed)
+
+Reported after using the app: logging 50% on a task, then running a second Pomodoro, showed an empty prompt again. Reading the live store confirmed **no data loss** — both entries held their progress and notes, and the task's count matched its History rows. Two real defects behind the report:
+
+- Progress was stored only per History entry, so the prompt reopened at 0% every time. Progress is Task state that History samples (see the amendment to [ADR 0006](adr/0006-store-per-task-pomodoro-counts.md)); it now lives on `TaskItem` and the slider opens where the Task actually is. The previous note is shown read-only above an empty editor, since a note is per-Session.
+- Repeat Pomodoros on one task read as duplicate tasks. History is one row per Pomodoro by definition — correct — but every row was headlined by the task title in its own card. Rows are now marked 🍅, grouped under day headings, show Progress as movement (`50% → 70%`), and dim a title repeated from the row above.
+
+Stores written before Progress lived on the Task are bridged once at startup, matching on the title snapshot. Idempotent, and a Task renamed since its entries were written is left untouched rather than mismatched.
+
 ### Bug: Auto Layout recursion crash (fixed, `ac521b0`)
 
 The first cut of step 2 segfaulted ~15s after launch with `EXC_BAD_ACCESS`, "Thread stack size exceeded due to excessive recursion", with no user interaction. Two independent instances of one defect: an `NSHostingView` pinned inside the `NSStatusBarButton`, and the panel's `NSHostingController` built at launch outside any window. Both left SwiftUI's geometry updates and the Auto Layout engine retriggering each other with nothing to settle against. See the implementation note appended to [ADR 0002](adr/0002-appkit-status-item-and-floating-panel.md).
