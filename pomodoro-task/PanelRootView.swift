@@ -16,6 +16,20 @@ struct PanelRootView: View {
     let store: DataStore
     let coordinator: SessionCoordinator
 
+    @State private var pane: Pane = .tasks
+
+    private enum Pane: CaseIterable {
+        case tasks
+        case history
+
+        var title: String {
+            switch self {
+            case .tasks: "Tasks"
+            case .history: "History"
+            }
+        }
+    }
+
     var body: some View {
         VStack(spacing: 14) {
             // A completed Pomodoro takes over the whole panel — the prompt is
@@ -33,7 +47,25 @@ struct PanelRootView: View {
 
                 Divider()
 
-                TaskListView(store: store, coordinator: coordinator)
+                Picker("", selection: $pane) {
+                    ForEach(Pane.allCases, id: \.self) { pane in
+                        Text(pane.title).tag(pane)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+
+                Group {
+                    switch pane {
+                    case .tasks:
+                        TaskListView(store: store, coordinator: coordinator)
+                    case .history:
+                        HistoryView(store: store)
+                    }
+                }
+                // One fixed box for both panes, so switching between them can
+                // never change the panel's height.
+                .frame(height: 208)
             }
 
             Divider()

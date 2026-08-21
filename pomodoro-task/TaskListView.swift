@@ -21,9 +21,10 @@ struct TaskListView: View {
         VStack(spacing: 8) {
             newTaskField
 
-            // A fixed-height scroller keeps the panel's window geometry stable
-            // as Tasks come and go. The window is sized once per open, so a list
-            // that grew the content would clip instead of resizing.
+            // The scroller absorbs whatever height the pane container gives it,
+            // so the panel's window geometry stays stable as Tasks come and go —
+            // the window is sized once per open, and a list that grew the
+            // content would clip instead of resizing it.
             ScrollView {
                 VStack(spacing: 2) {
                     ForEach(store.openTasks) { task in
@@ -45,7 +46,7 @@ struct TaskListView: View {
                     }
                 }
             }
-            .frame(height: 148)
+            .frame(maxHeight: .infinity)
 
             if !store.completedTasks.isEmpty {
                 Button {

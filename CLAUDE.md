@@ -56,7 +56,7 @@ MVVM with clean separation of three layers:
 ## Feature Roadmap (for scoping work)
 
 1. **Phase 1 (MVP)** — *complete.* Menu bar status item with live countdown; core timer logic (25/5/15 with the 4-cycle long-break rule); Start/Pause/Skip/Reset controls; lifetime/daily completed-Pomodoro counter.
-2. **Phase 2** — *in progress.* Global hotkeys; the AppKit status item + Floating Panel rewrite (ADR 0002); SwiftData layer; task CRUD with estimated Pomodoro counts; end-of-session prompt (0–100% progress slider + plain-text markdown note); switching Active Task mid-Session; completed-task strikeout and History log.
+2. **Phase 2** — *feature-complete, pending full on-device verification.* Global hotkeys; the AppKit status item + Floating Panel rewrite (ADR 0002); SwiftData layer; task CRUD with estimated Pomodoro counts; end-of-session prompt (0–100% progress slider + plain-text markdown note); switching Active Task mid-Session; completed-task strikeout and History log.
 3. **Phase 3** — custom tomato vector/Lottie animations per timer state; native macOS notifications and audio chimes.
 
 When implementing a feature, place it in the phase-appropriate layer above rather than mixing timer/persistence/UI concerns in one type.

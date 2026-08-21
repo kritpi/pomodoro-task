@@ -32,6 +32,9 @@ final class DataStore {
     /// the picker by default (CONTEXT.md).
     private(set) var completedTasks: [TaskItem] = []
 
+    /// Every Pomodoro, most recent first — the History pane's contents.
+    private(set) var historyEntries: [HistoryEntry] = []
+
     @ObservationIgnored let container: ModelContainer
 
     private let logger = Logger(subsystem: "amp2q.pomodoro-task", category: "DataStore")
@@ -65,6 +68,7 @@ final class DataStore {
 
         refreshCounts()
         refreshTasks()
+        refreshHistory()
     }
 
     // MARK: - Pomodoro counts
@@ -151,6 +155,7 @@ final class DataStore {
         save()
         refreshCounts()
         refreshTasks()
+        refreshHistory()
         return entry
     }
 
@@ -165,13 +170,14 @@ final class DataStore {
         entry.progressPercent = progressPercent
         entry.note = note.trimmingCharacters(in: .whitespacesAndNewlines)
         save()
+        refreshHistory()
     }
 
-    /// Every Pomodoro, most recent first.
-    func history() -> [HistoryEntry] {
-        fetch(
+    /// Reloads the cached History list, newest first.
+    func refreshHistory() {
+        historyEntries = fetch(
             FetchDescriptor<HistoryEntry>(
-                sortBy: [SortDescriptor(\.completedAt, order: .reverse)]
+                sortBy: [SortDescriptor(\HistoryEntry.completedAt, order: .reverse)]
             )
         )
     }
