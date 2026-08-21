@@ -1,11 +1,13 @@
 //
-//  MenuBarView.swift
+//  TimerPaneView.swift
 //  pomodoro-task
 //
 
 import SwiftUI
 
-struct MenuBarView: View {
+/// The Floating Panel's timer pane: current Session, countdown, cycle position,
+/// Pomodoro counts, and the transport controls.
+struct TimerPaneView: View {
     let manager: TimerManager
 
     private var sessionInCycle: Int {
@@ -19,7 +21,7 @@ struct MenuBarView: View {
                     .font(.headline)
 
                 Text(manager.formattedTime)
-                    .font(.system(size: 40, weight: .semibold, design: .rounded))
+                    .font(.system(size: 56, weight: .semibold, design: .rounded))
                     .monospacedDigit()
             }
 
@@ -35,39 +37,34 @@ struct MenuBarView: View {
                     manager.isRunning ? manager.pause() : manager.start()
                 } label: {
                     Image(systemName: manager.isRunning ? "pause.fill" : "play.fill")
-                        .frame(width: 24, height: 24)
+                        .frame(width: 28, height: 24)
                 }
                 .keyboardShortcut(.space, modifiers: [])
+                .help(manager.isRunning ? "Pause (⌥⇧P)" : "Start (⌥⇧P)")
 
                 Button {
                     manager.skip()
                 } label: {
                     Image(systemName: "forward.end.fill")
-                        .frame(width: 24, height: 24)
+                        .frame(width: 28, height: 24)
                 }
+                .help("Skip (⌥⇧S)")
 
                 Button {
                     manager.reset()
                 } label: {
                     Image(systemName: "arrow.counterclockwise")
-                        .frame(width: 24, height: 24)
+                        .frame(width: 28, height: 24)
                 }
+                .help("Reset (⌥⇧R)")
             }
             .buttonStyle(.bordered)
-
-            Divider()
-
-            Button("Quit") {
-                NSApplication.shared.terminate(nil)
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
         }
-        .padding(16)
-        .frame(width: 240)
     }
 }
 
 #Preview {
-    MenuBarView(manager: TimerManager())
+    TimerPaneView(manager: TimerManager())
+        .padding(20)
+        .frame(width: 420)
 }
