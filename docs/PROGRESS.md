@@ -40,7 +40,7 @@ Design was locked before implementation in a grilling + domain-modeling session 
 | Step | Scope | Status |
 |---|---|---|
 | 0 | Reconcile `CLAUDE.md` / `PROGRESS.md` with ADR 0002; capture the hotkey spec and the relaunch limitation | done |
-| 1 | Global hotkeys (`HotKeyManager.swift`) | not started |
+| 1 | Global hotkeys (`HotKeyManager.swift`) | done |
 | 2 | ADR 0002 rewrite: `NSStatusItem` + `NSPanel`, focus & dismissal lifecycle | not started |
 | 3 | SwiftData layer (`TaskItem`, `HistoryEntry`); drop the `UserDefaults` counters per ADR 0001 | not started |
 | 4 | Task CRUD + Active Task selection | not started |
