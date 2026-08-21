@@ -32,7 +32,10 @@ final class DataStore {
     /// the picker by default (CONTEXT.md).
     private(set) var completedTasks: [TaskItem] = []
 
-    /// Every Pomodoro, most recent first — the History pane's contents.
+    /// Every Pomodoro, most recent first.
+    ///
+    /// Never rendered as a list (ADR 0007) — held for counting and for dating a
+    /// Task's work in its detail view.
     private(set) var historyEntries: [HistoryEntry] = []
 
     @ObservationIgnored let container: ModelContainer
@@ -69,40 +72,81 @@ final class DataStore {
         refreshCounts()
         refreshTasks()
         refreshHistory()
-        backfillTaskProgressFromHistory()
+        migrateToTaskCentricModel()
     }
 
-    /// Seeds `progressPercent`/`lastNote` on Tasks written before Progress lived
-    /// on the Task, so their next prompt opens where they actually are rather
-    /// than back at zero.
-    ///
-    /// Naturally idempotent: it only touches Tasks whose Progress is still nil,
-    /// and filling one makes it non-nil. A Task with no logged Progress simply
-    /// stays nil and costs one lookup per launch.
-    ///
-    /// Matching by title snapshot is the fragile lookup ADR 0006 exists to
-    /// avoid, and is used here only because a one-time bridge has no better
-    /// handle. A Task renamed since its entries were written finds no match and
-    /// is left alone — the same outcome as no backfill at all, never a wrong one.
-    private func backfillTaskProgressFromHistory() {
-        let stale = (openTasks + completedTasks).filter { $0.progressPercent == nil }
-        guard !stale.isEmpty else { return }
+    /// Divides notes folded together from separate log entries during migration.
+    private static let noteSeparator = "\n\n---\n\n"
 
+    /// Brings stores written before the task-centric model up to date (ADR 0007).
+    ///
+    /// Runs at startup and is idempotent — each step only touches records still
+    /// missing the thing it supplies, so a second launch does nothing.
+    private func migrateToTaskCentricModel() {
+        let tasks = openTasks + completedTasks
         var didChange = false
 
-        for task in stale {
-            let match = historyEntries.first {
-                $0.taskTitleSnapshot == task.title && $0.progressPercent != nil
-            }
-            guard let match else { continue }
+        // 1. Every Task needs a stable identity before anything can link to it.
+        for task in tasks where task.taskID == nil {
+            task.taskID = UUID()
+            didChange = true
+        }
 
-            task.progressPercent = match.progressPercent
-            if task.lastNote.isEmpty {
-                let lastNoted = historyEntries.first {
-                    $0.taskTitleSnapshot == task.title && !$0.note.isEmpty
-                }
-                task.lastNote = lastNoted?.note ?? ""
+        // 2. Link existing entries to their Task. Matching on the title snapshot
+        //    is the fragile lookup ADR 0006 warns about, used once here because
+        //    entries written before identities existed have no better handle. A
+        //    Task renamed since simply finds no match and is left alone, which
+        //    loses a session date rather than attaching a wrong one.
+        for entry in historyEntries where entry.taskID == nil {
+            guard let snapshot = entry.taskTitleSnapshot,
+                  let match = tasks.first(where: { $0.title == snapshot }) else { continue }
+
+            entry.taskID = match.taskID
+            didChange = true
+        }
+
+        // 3. Fold each Task's old per-entry notes into its living note.
+        //    "One living note" means only the latest would otherwise survive;
+        //    merging instead means nothing written is silently discarded, and
+        //    the user can prune by hand.
+        for task in tasks {
+            let carried = historyEntries
+                .filter { $0.taskID != nil && $0.taskID == task.taskID }
+                .sorted { $0.completedAt > $1.completedAt }
+                .map(\.note)
+                .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+            // Compare whole segments, not substrings: a short note like "no"
+            // is contained in a longer one like "no2" without being the same
+            // note, and substring matching silently drops it.
+            let existing = Set(
+                task.note
+                    .components(separatedBy: Self.noteSeparator)
+                    .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            )
+            let missing = carried.filter {
+                !existing.contains($0.trimmingCharacters(in: .whitespacesAndNewlines))
             }
+            guard !missing.isEmpty else { continue }
+
+            let merged = ([task.note] + missing)
+                .filter { !$0.isEmpty }
+                .joined(separator: Self.noteSeparator)
+
+            task.note = merged
+            didChange = true
+        }
+
+        // 4. A Task already completed before `completedAt` existed has no
+        //    finish date; fall back to its last Pomodoro so the Done pane can
+        //    order it, and to creation if it never had one.
+        for task in tasks where task.isCompleted && task.completedAt == nil {
+            let lastWorked = historyEntries
+                .filter { $0.taskID != nil && $0.taskID == task.taskID }
+                .map(\.completedAt)
+                .max()
+
+            task.completedAt = lastWorked ?? task.createdAt
             didChange = true
         }
 
@@ -110,6 +154,7 @@ final class DataStore {
 
         save()
         refreshTasks()
+        refreshHistory()
     }
 
     // MARK: - Pomodoro counts
@@ -140,18 +185,18 @@ final class DataStore {
     /// Reloads the cached Task lists. Called after every write, for the same
     /// reason as `refreshCounts` — SwiftUI needs observable properties to read.
     func refreshTasks() {
-        let byNewest = [SortDescriptor(\TaskItem.createdAt, order: .reverse)]
-
         openTasks = fetch(
             FetchDescriptor<TaskItem>(
                 predicate: #Predicate { !$0.isCompleted },
-                sortBy: byNewest
+                sortBy: [SortDescriptor(\TaskItem.createdAt, order: .reverse)]
             )
         )
+        // Done is about when work *finished*, so it orders by completion rather
+        // than creation.
         completedTasks = fetch(
             FetchDescriptor<TaskItem>(
                 predicate: #Predicate { $0.isCompleted },
-                sortBy: byNewest
+                sortBy: [SortDescriptor(\TaskItem.completedAt, order: .reverse)]
             )
         )
     }
@@ -185,11 +230,11 @@ final class DataStore {
     /// Records one completed Pomodoro and credits its Task, in a single save so
     /// the entry and the Task's count commit together (ADR 0006).
     @discardableResult
-    func recordPomodoro(task: TaskItem?, progressPercent: Int?, note: String) -> HistoryEntry {
+    func recordPomodoro(task: TaskItem?, progressPercent: Int?) -> HistoryEntry {
         let entry = HistoryEntry(
+            taskID: task?.taskID,
             taskTitleSnapshot: task?.title,
-            progressPercent: progressPercent,
-            note: note
+            progressPercent: progressPercent
         )
         context.insert(entry)
         task?.completedPomodoros += 1
@@ -207,30 +252,45 @@ final class DataStore {
     /// prompt is still on screen. It is not a licence to rewrite History later —
     /// whether a past entry can be edited after the fact is still an open
     /// question.
-    /// - Parameter task: the Task credited at completion, or `nil` if the Session
-    ///   was untracked or the Task has since been deleted. Its current Progress
-    ///   and last note advance with the entry, in the same save.
-    func completePrompt(
-        for entry: HistoryEntry,
-        task: TaskItem?,
-        progressPercent: Int,
-        note: String
-    ) {
-        let trimmedNote = note.trimmingCharacters(in: .whitespacesAndNewlines)
+    /// Persists an edit to a Task's Progress and living note.
+    ///
+    /// Unlike the prompt-only write it replaces, this is callable any time —
+    /// the Task detail view is reachable from the roster, not just in the
+    /// seconds after a Session ends (ADR 0007).
+    func updateTask(_ task: TaskItem, progressPercent: Int, note: String) {
+        task.progressPercent = progressPercent
+        task.note = note
+        save()
+        refreshTasks()
+    }
 
-        entry.progressPercent = progressPercent
-        entry.note = trimmedNote
+    /// Marks a Task done or reopens it, keeping `completedAt` in step so the
+    /// Done pane can order by when work actually finished.
+    func setCompleted(_ task: TaskItem, _ isCompleted: Bool) {
+        task.isCompleted = isCompleted
+        task.completedAt = isCompleted ? .now : nil
+        save()
+        refreshTasks()
+    }
 
-        // History records what Progress *was* at this Pomodoro; the Task carries
-        // what it *is* now, which is what the next prompt opens on.
-        task?.progressPercent = progressPercent
-        if !trimmedNote.isEmpty {
-            task?.lastNote = trimmedNote
+    /// How much work a Task has absorbed, for the summary line in its detail
+    /// view.
+    ///
+    /// A summary rather than a list of dates: a per-session log is exactly what
+    /// the task-centric model exists to get away from (ADR 0007).
+    func sessionSummary(for task: TaskItem) -> SessionSummary {
+        guard let taskID = task.taskID else {
+            return SessionSummary(pomodoros: 0, days: 0, lastWorked: nil)
         }
 
-        save()
-        refreshHistory()
-        refreshTasks()
+        let entries = historyEntries.filter { $0.taskID == taskID }
+        let days = Set(entries.map { Calendar.current.startOfDay(for: $0.completedAt) })
+
+        return SessionSummary(
+            pomodoros: entries.count,
+            days: days.count,
+            lastWorked: entries.map(\.completedAt).max()
+        )
     }
 
     /// Reloads the cached History list, newest first.
@@ -269,4 +329,13 @@ final class DataStore {
             logger.error("Save failed: \(error.localizedDescription)")
         }
     }
+}
+
+/// How much work a Task has absorbed, summarised rather than enumerated.
+struct SessionSummary {
+    let pomodoros: Int
+    let days: Int
+    let lastWorked: Date?
+
+    var isEmpty: Bool { pomodoros == 0 }
 }

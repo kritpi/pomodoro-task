@@ -60,6 +60,14 @@ Design was locked before implementation in a grilling + domain-modeling session 
 - **`fastForwardToEnd()` is a `#if DEBUG` affordance** for reaching end-of-session behavior without waiting 25 minutes. Unlike `skip()` it takes the same path a natural completion does, so it *does* count and *does* raise the prompt — that is the point of it. It is debug-only because in a release build it would be a one-click way to inflate your own Pomodoro counts.
 - **An in-progress Session does not survive relaunch** — accepted limitation, deliberately not fixed. See `CONTEXT.md`.
 
+### Rework: the Task becomes the record (ADR 0007)
+
+Using the app showed the Phase 2 model inverted. Notes were per-Session, so every Pomodoro created a new one instead of editing the existing one; the History pane logged every change when the question was "where does each task stand"; and a Task showed no note and couldn't be opened. Resolved by interview and reworked: the Task owns one living note, the per-Pomodoro log becomes unlisted counting substrate linked by a stable `taskID`, History becomes the **Done** pane, and clicking a Task opens a detail view that doubles as the end-of-session screen. Markdown now renders properly — headings, lists, inline styling — via a line-based renderer, since `AttributedString` alone either ignores block syntax or flattens line breaks.
+
+This supersedes ADR 0003. Migration folds old per-entry notes into each Task's living note rather than keeping only the newest; `HistoryEntry.note` is retained unwritten until that is confirmed against real data, then removed in a follow-up.
+
+**A bug the retention caught:** the first migration deduped merged notes with `contains`, so a note of `"no"` was silently dropped as a substring of `"no2"`. Nothing was lost only because the source column still existed. Compare whole segments, not substrings.
+
 ### Bug: Progress did not carry across Pomodoros (fixed)
 
 Reported after using the app: logging 50% on a task, then running a second Pomodoro, showed an empty prompt again. Reading the live store confirmed **no data loss** — both entries held their progress and notes, and the task's count matched its History rows. Two real defects behind the report:

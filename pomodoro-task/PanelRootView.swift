@@ -8,39 +8,40 @@ import SwiftUI
 /// Root of the Floating Panel. The panel window is borderless and transparent,
 /// so this view draws the whole visible surface — material, corner radius, and
 /// border.
-///
-/// Task CRUD, the end-of-session prompt, and History join the timer pane here in
-/// later Phase 2 steps.
 struct PanelRootView: View {
     let manager: TimerManager
     let store: DataStore
     let coordinator: SessionCoordinator
 
-    @State private var pane: Pane = .tasks
+    @State private var pane: Pane = .active
 
     private enum Pane: CaseIterable {
-        case tasks
-        case history
+        case active
+        case done
 
         var title: String {
             switch self {
-            case .tasks: "Tasks"
-            case .history: "History"
+            case .active: "Active"
+            case .done: "Done"
             }
         }
     }
 
     var body: some View {
         VStack(spacing: 14) {
-            // A completed Pomodoro takes over the whole panel — the prompt is
-            // the only thing worth doing in the moment it appears.
-            if let prompt = coordinator.pendingPrompt {
-                SessionPromptView(
-                    prompt: prompt,
-                    onSubmit: { progress, note in
-                        coordinator.submitPrompt(progressPercent: progress, note: note)
+            // An open Task takes over the whole panel. This is both the
+            // end-of-session prompt and the way to read or edit a Task any
+            // time — they're the same screen (ADR 0007).
+            if let task = coordinator.openTask {
+                TaskDetailView(
+                    task: task,
+                    summary: store.sessionSummary(for: task),
+                    onSave: { progress, note in
+                        coordinator.save(task, progressPercent: progress, note: note)
+                        coordinator.closeDetail()
                     },
-                    onDismiss: { coordinator.dismissPrompt() }
+                    onClose: { coordinator.closeDetail() },
+                    isSessionEnd: manager.currentSession != .focus
                 )
             } else {
                 TimerPaneView(manager: manager, store: store, coordinator: coordinator)
@@ -55,14 +56,11 @@ struct PanelRootView: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
 
-                Group {
-                    switch pane {
-                    case .tasks:
-                        TaskListView(store: store, coordinator: coordinator)
-                    case .history:
-                        HistoryView(store: store)
-                    }
-                }
+                TaskRosterView(
+                    store: store,
+                    coordinator: coordinator,
+                    showsCompleted: pane == .done
+                )
                 // One fixed box for both panes, so switching between them can
                 // never change the panel's height.
                 .frame(height: 208)

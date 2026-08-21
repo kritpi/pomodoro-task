@@ -19,11 +19,14 @@ final class SessionCoordinator {
     /// `nil` when the Session is untracked. At most one at a time.
     private(set) var activeTask: TaskItem?
 
-    /// The just-completed Pomodoro awaiting Progress and a note, or `nil` when
-    /// no prompt is showing.
-    private(set) var pendingPrompt: PendingPrompt?
+    /// The Task whose detail view should be shown, or `nil` for the roster.
+    ///
+    /// Set when a Pomodoro completes (the detail view *is* the end-of-session
+    /// prompt) and when a Task is opened from the roster — there is no separate
+    /// prompt screen (ADR 0007).
+    var openTask: TaskItem?
 
-    /// Asks the panel to open on the prompt. Set by the composition root.
+    /// Asks the panel to open. Set by the composition root.
     @ObservationIgnored var onPromptRequested: (() -> Void)?
 
     @ObservationIgnored private let timerManager: TimerManager
@@ -44,8 +47,7 @@ final class SessionCoordinator {
     /// action (CONTEXT.md).
     func activate(_ task: TaskItem?) {
         if let task, task.isCompleted {
-            task.isCompleted = false
-            store.saveChanges()
+            store.setCompleted(task, false)
         }
         activeTask = task
     }
@@ -60,15 +62,13 @@ final class SessionCoordinator {
     /// inferred from Progress or from the completed count reaching the estimate
     /// (CONTEXT.md).
     func toggleCompleted(_ task: TaskItem) {
-        task.isCompleted.toggle()
+        store.setCompleted(task, !task.isCompleted)
 
         // A completed Task shouldn't stay active, but completing it must not
         // disturb a running Session — it just becomes untracked.
         if task.isCompleted, task === activeTask {
             activeTask = nil
         }
-
-        store.saveChanges()
     }
 
     func rename(_ task: TaskItem, to title: String) {
@@ -87,86 +87,48 @@ final class SessionCoordinator {
             activeTask = nil
         }
 
-        // An open prompt holds a reference to the Task it credited. Drop it
-        // rather than leave a deleted model reachable — the prompt stays usable
-        // and its Pomodoro stays counted, it just no longer has a Task to
-        // advance. Its History entry keeps the title snapshot (ADR 0003).
-        if pendingPrompt?.task === task {
-            pendingPrompt?.task = nil
+        // Never leave a deleted model on screen. The log rows it earned survive
+        // and keep counting toward the totals — deleting a Task clears the
+        // roster, it doesn't disown work already done (ADR 0007).
+        if openTask === task {
+            openTask = nil
         }
 
         store.deleteTask(task)
     }
 
-    // MARK: - End-of-session prompt
+    // MARK: - Session completion
 
     /// Credits the Task active *at this moment* — not the one active when the
     /// Session started, and never a split (CONTEXT.md).
     ///
-    /// The History entry is written straight away rather than held until the
-    /// prompt is submitted. A finished Pomodoro is earned, and losing it because
-    /// the panel was dismissed would be worse than an entry with no note. The
-    /// prompt fills in Progress and the note afterwards.
+    /// The log row is written immediately and unconditionally: a finished
+    /// Pomodoro is earned, and it must count whether or not the detail view is
+    /// ever opened, let alone saved.
     private func recordCompletedPomodoro() {
         let creditedTask = activeTask
-        let entry = store.recordPomodoro(task: creditedTask, progressPercent: nil, note: "")
+        store.recordPomodoro(task: creditedTask, progressPercent: creditedTask?.progressPercent)
 
-        // The prompt only appears for a Session that had an Active Task — there
-        // is nothing to attribute Progress to otherwise (CONTEXT.md).
+        // The detail view only opens for a Session that had an Active Task —
+        // there is nothing to attribute Progress or a note to otherwise.
         guard let creditedTask else { return }
 
-        pendingPrompt = PendingPrompt(
-            entry: entry,
-            task: creditedTask,
-            taskTitle: creditedTask.title,
-            // Opens where the Task actually is, so a second Pomodoro nudges
-            // Progress forward instead of re-entering it from zero.
-            initialProgress: creditedTask.progressPercent ?? 0,
-            previousNote: creditedTask.lastNote
-        )
+        openTask = creditedTask
         onPromptRequested?()
     }
 
-    /// Saves the Progress and note against the Pomodoro that triggered the
-    /// prompt — the entry captured at completion, so switching the Active Task
-    /// while the prompt is open cannot redirect the credit.
-    func submitPrompt(progressPercent: Int, note: String) {
-        guard let pendingPrompt else { return }
-
-        store.completePrompt(
-            for: pendingPrompt.entry,
-            task: pendingPrompt.task,
-            progressPercent: progressPercent,
-            note: note
-        )
-        self.pendingPrompt = nil
+    /// Opens a Task's detail view from the roster.
+    func open(_ task: TaskItem) {
+        openTask = task
     }
 
-    /// Closes the prompt without Progress or a note. The Pomodoro itself is
-    /// already recorded and still counts.
-    func dismissPrompt() {
-        pendingPrompt = nil
+    /// Returns to the roster.
+    func closeDetail() {
+        openTask = nil
     }
-}
 
-/// A completed Pomodoro waiting on the end-of-session prompt.
-struct PendingPrompt {
-    /// Already persisted; the prompt updates it in place.
-    let entry: HistoryEntry
-
-    /// The Task this Pomodoro credited, whose Progress and last note the prompt
-    /// advances. Cleared if that Task is deleted while the prompt is open.
-    var task: TaskItem?
-
-    /// Snapshotted so the prompt keeps naming the Task it credited even if the
-    /// Active Task changes underneath it — or the Task is deleted.
-    let taskTitle: String
-
-    /// Where the slider opens: the Task's Progress as it stood before this
-    /// Pomodoro.
-    let initialProgress: Int
-
-    /// The Task's previous note, shown read-only as context. The editor itself
-    /// starts empty, since a note describes *this* Session.
-    let previousNote: String
+    /// Saves an edit made in the detail view.
+    func save(_ task: TaskItem, progressPercent: Int, note: String) {
+        store.updateTask(task, progressPercent: progressPercent, note: note)
+    }
 }

@@ -1,44 +1,51 @@
 //
-//  TaskListView.swift
+//  TaskRosterView.swift
 //  pomodoro-task
 //
 
-import SwiftData
 import SwiftUI
 
-/// The Floating Panel's Task pane: add, rename, complete, delete, and choose the
-/// Active Task.
-struct TaskListView: View {
+/// The Floating Panel's task list — Active or Done.
+///
+/// Replaces the old split of a Tasks picker beside a History log: a Task is now
+/// the record, so finished work stays here rather than becoming a separate log
+/// (ADR 0007).
+struct TaskRosterView: View {
     let store: DataStore
     let coordinator: SessionCoordinator
+    let showsCompleted: Bool
 
     @State private var newTaskTitle = ""
     @State private var newTaskEstimate = 1
-    @State private var showsCompleted = false
-    @State private var renamingTaskID: PersistentIdentifier?
+
+    private var tasks: [TaskItem] {
+        showsCompleted ? store.completedTasks : store.openTasks
+    }
 
     var body: some View {
         VStack(spacing: 8) {
-            newTaskField
+            if !showsCompleted {
+                newTaskField
+            }
 
             // The scroller absorbs whatever height the pane container gives it,
-            // so the panel's window geometry stays stable as Tasks come and go —
-            // the window is sized once per open, and a list that grew the
-            // content would clip instead of resizing it.
+            // so the panel's geometry stays stable as Tasks come and go — the
+            // window is sized once per open.
             ScrollView {
                 VStack(spacing: 2) {
-                    ForEach(store.openTasks) { task in
-                        row(for: task)
+                    ForEach(tasks) { task in
+                        TaskRow(
+                            task: task,
+                            isActive: task === coordinator.activeTask,
+                            onActivate: { coordinator.toggleActive(task) },
+                            onOpen: { coordinator.open(task) },
+                            onToggleCompleted: { coordinator.toggleCompleted(task) },
+                            onDelete: { coordinator.delete(task) }
+                        )
                     }
 
-                    if showsCompleted {
-                        ForEach(store.completedTasks) { task in
-                            row(for: task)
-                        }
-                    }
-
-                    if store.openTasks.isEmpty && !showsCompleted {
-                        Text("No tasks — a Session without one is untracked.")
+                    if tasks.isEmpty {
+                        Text(emptyMessage)
                             .font(.caption)
                             .foregroundStyle(.tertiary)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -47,24 +54,13 @@ struct TaskListView: View {
                 }
             }
             .frame(maxHeight: .infinity)
-
-            if !store.completedTasks.isEmpty {
-                Button {
-                    showsCompleted.toggle()
-                } label: {
-                    Label(
-                        showsCompleted
-                            ? "Hide completed (\(store.completedTasks.count))"
-                            : "Show completed (\(store.completedTasks.count))",
-                        systemImage: showsCompleted ? "chevron.down" : "chevron.right"
-                    )
-                    .font(.caption)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
         }
+    }
+
+    private var emptyMessage: String {
+        showsCompleted
+            ? "Nothing finished yet. Completed tasks land here."
+            : "No tasks — a Session without one is untracked."
     }
 
     private var newTaskField: some View {
@@ -85,25 +81,6 @@ struct TaskListView: View {
         }
     }
 
-    private func row(for task: TaskItem) -> some View {
-        TaskRow(
-            task: task,
-            isActive: task === coordinator.activeTask,
-            isRenaming: renamingTaskID == task.persistentModelID,
-            onToggleActive: { coordinator.toggleActive(task) },
-            onToggleCompleted: { coordinator.toggleCompleted(task) },
-            onBeginRename: { renamingTaskID = task.persistentModelID },
-            onCommitRename: { newTitle in
-                coordinator.rename(task, to: newTitle)
-                renamingTaskID = nil
-            },
-            onDelete: {
-                if renamingTaskID == task.persistentModelID { renamingTaskID = nil }
-                coordinator.delete(task)
-            }
-        )
-    }
-
     private var trimmedNewTitle: String {
         newTaskTitle.trimmingCharacters(in: .whitespacesAndNewlines)
     }
@@ -117,20 +94,17 @@ struct TaskListView: View {
     }
 }
 
-/// One Task. Click to make it Active, click again to go untracked; double-click
-/// the title to rename.
+/// One Task. Clicking the row opens its detail; ▶ makes it the Active Task.
 private struct TaskRow: View {
     let task: TaskItem
     let isActive: Bool
-    let isRenaming: Bool
-    let onToggleActive: () -> Void
+    let onActivate: () -> Void
+    let onOpen: () -> Void
     let onToggleCompleted: () -> Void
-    let onBeginRename: () -> Void
-    let onCommitRename: (String) -> Void
     let onDelete: () -> Void
 
     @State private var isHovering = false
-    @State private var draftTitle = ""
+    @State private var isConfirmingDelete = false
 
     /// A Task may exceed its estimate; the count is never capped and the
     /// estimate is never quietly raised to match (CONTEXT.md).
@@ -147,20 +121,32 @@ private struct TaskRow: View {
             .buttonStyle(.plain)
             .help(task.isCompleted ? "Reopen task" : "Mark complete")
 
-            if isRenaming {
-                TextField("Task title", text: $draftTitle)
-                    .textFieldStyle(.roundedBorder)
-                    .font(.callout)
-                    .onSubmit { onCommitRename(draftTitle) }
-                    .onAppear { draftTitle = task.title }
-            } else {
+            // Activation is its own control rather than a click on the row,
+            // which now opens the Task instead.
+            Button(action: onActivate) {
+                Image(systemName: isActive ? "pause.circle.fill" : "play.circle")
+                    .foregroundStyle(isActive ? Color.accentColor : .secondary)
+            }
+            .buttonStyle(.plain)
+            .help(isActive ? "Stop tracking this task" : "Make this the active task")
+
+            VStack(alignment: .leading, spacing: 1) {
                 Text(task.title)
                     .font(.callout)
                     .strikethrough(task.isCompleted)
                     .foregroundStyle(task.isCompleted ? .secondary : .primary)
                     .lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                if !task.note.isEmpty {
+                    // A hint that there's something written, without turning the
+                    // row into the note itself.
+                    Text(task.note.replacingOccurrences(of: "\n", with: " "))
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                        .lineLimit(1)
+                }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
 
             // Progress and the Pomodoro count sit side by side and are never
             // merged into one bar or reconciled with each other (CONTEXT.md).
@@ -170,24 +156,38 @@ private struct TaskRow: View {
                     .help(isOverrun ? "Over the original estimate" : "Completed of estimated Pomodoros")
 
                 if let progress = task.progressPercent {
-                    Text("·")
-                        .foregroundStyle(.quaternary)
-
-                    Text("\(progress)%")
-                        .foregroundStyle(.secondary)
-                        .help("Your last assessment of how done this task is")
+                    Text("·").foregroundStyle(.quaternary)
+                    Text("\(progress)%").foregroundStyle(.secondary)
                 }
             }
             .font(.caption)
             .monospacedDigit()
 
-            Button(action: onDelete) {
+            Button {
+                // Deleting a Task with work against it is destructive to the
+                // record, so it can't happen on a stray click. Completing, not
+                // deleting, is how a Task is finished (CONTEXT.md).
+                if task.completedPomodoros > 0 {
+                    isConfirmingDelete = true
+                } else {
+                    onDelete()
+                }
+            } label: {
                 Image(systemName: "trash")
             }
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)
             .opacity(isHovering ? 1 : 0)
             .help("Delete task")
+            .confirmationDialog(
+                "Delete “\(task.title)”?",
+                isPresented: $isConfirmingDelete
+            ) {
+                Button("Delete", role: .destructive, action: onDelete)
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Its \(task.completedPomodoros) Pomodoros stay in your totals, but the task and its notes are gone.")
+            }
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 5)
@@ -196,10 +196,7 @@ private struct TaskRow: View {
                 .fill(isActive ? Color.accentColor.opacity(0.18) : .clear)
         )
         .contentShape(.rect)
-        // Ordered before the single-tap gesture so a double-click renames
-        // instead of toggling the Active Task twice.
-        .onTapGesture(count: 2, perform: onBeginRename)
-        .onTapGesture(perform: onToggleActive)
+        .onTapGesture(perform: onOpen)
         .onHover { isHovering = $0 }
     }
 }

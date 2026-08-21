@@ -1,3 +1,5 @@
+> **Superseded by [ADR 0007](0007-task-centric-model.md).** Entries are no longer displayed, so the snapshot has no display job left, and linking now goes through a stable `taskID` that survives a rename. The snapshot is kept in a reduced role: keeping a row orphaned by a deleted Task identifiable. The reasoning below is retained as the record of why it was chosen.
+
 # History stores a Task title snapshot, not a live reference
 
 A History entry (one per completed Pomodoro) could reference its Task either as a live foreign key (SwiftData relationship) or as a copied title string captured at write time. We chose the snapshot: History entries store the Task's title as it was when the Pomodoro completed, independent of the Task's later lifecycle.

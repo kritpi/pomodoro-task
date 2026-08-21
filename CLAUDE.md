@@ -14,10 +14,11 @@ Architecture decisions live in [`docs/adr/`](docs/adr/) and supersede any older 
 |---|---|
 | [0001](docs/adr/0001-derive-pomodoro-counts-from-history.md) | Derive daily/lifetime counts from History; no standalone counters |
 | [0002](docs/adr/0002-appkit-status-item-and-floating-panel.md) | Hand-rolled `NSStatusItem` + `NSPanel`; **no `MenuBarExtra`** |
-| [0003](docs/adr/0003-history-snapshots-task-title.md) | History stores a Task title snapshot string, not a live relationship |
+| [0003](docs/adr/0003-history-snapshots-task-title.md) | *Superseded by 0007.* History stored a Task title snapshot, not a relationship |
 | [0004](docs/adr/0004-defer-wysiwyg-note-editor.md) | Plain-text note input + read-only markdown render; WYSIWYG deferred |
 | [0005](docs/adr/0005-carbon-hotkeys-over-accessibility-monitors.md) | Global hotkeys via Carbon `RegisterEventHotKey`; no Accessibility permission |
 | [0006](docs/adr/0006-store-per-task-pomodoro-counts.md) | Per-task Pomodoro counts are stored on the Task; daily/lifetime stay derived |
+| [0007](docs/adr/0007-task-centric-model.md) | Task is the record with one living note; the log is counting substrate. **Supersedes 0003** |
 
 ## Build & Run
 
@@ -51,7 +52,7 @@ MVVM with clean separation of three layers:
 
 - **UI layer** — SwiftUI views only: the read-only Menu Bar Item label and the Floating Panel's panes (timer, task list, end-of-session prompt, History). Views are dumb renderers of view-model state, with no timer or persistence logic. The window lifecycle around them (`NSStatusItem`, `NSPanel`, focus, dismissal) is AppKit, owned by `AppDelegate` and its controllers.
 - **Service/Timer layer** — `TimerManager` owns the Pomodoro state machine and countdown: 25-min focus / 5-min short break / 15-min long break after every 4th cycle. It drives Menu Bar Item state (🍅 focus, ☕️ short break, 🎉 long break) and exposes Start/Pause/Skip/Reset independent of any view. It reports completed Pomodoros through a callback and never imports SwiftData.
-- **Data layer** — SwiftData models (`TaskItem`, `HistoryEntry`) for tasks and the History log. Keep persistence out of the timer and view layers.
+- **Data layer** — SwiftData models (`TaskItem`, `HistoryEntry`) behind `DataStore`. `TaskItem` is the record — it owns its Progress and one living note; `HistoryEntry` is an unlisted per-Pomodoro log that exists to count and to date work (ADR 0007). Keep persistence out of the timer and view layers.
 
 ## Feature Roadmap (for scoping work)
 
