@@ -4,7 +4,7 @@
 //
 
 import AppKit
-import SwiftUI
+import Observation
 
 /// Owns the Menu Bar Item: a read-only indicator of the current Session and
 /// countdown. It has no menu of its own — clicking it toggles the Floating
@@ -15,47 +15,55 @@ final class StatusItemController: NSObject {
     var onClick: (() -> Void)?
 
     private let statusItem: NSStatusItem
+    private let manager: TimerManager
 
     init(manager: TimerManager) {
+        self.manager = manager
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         super.init()
 
-        guard let button = statusItem.button else { return }
+        if let button = statusItem.button {
+            button.target = self
+            button.action = #selector(statusItemClicked)
+            button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+            // Fixed digit widths stop the menu bar shifting on every tick.
+            button.font = NSFont.monospacedDigitSystemFont(
+                ofSize: NSFont.systemFontSize,
+                weight: .regular
+            )
+        }
 
-        button.target = self
-        button.action = #selector(statusItemClicked)
-        button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        renderAndObserve()
+    }
 
-        // Pinning the hosting view to all four edges lets the SwiftUI label's
-        // intrinsic width drive the variable-length status item, so the item
-        // resizes with the countdown text instead of clipping it.
-        let hostingView = NSHostingView(rootView: StatusItemLabel(manager: manager))
-        hostingView.translatesAutoresizingMaskIntoConstraints = false
-        button.addSubview(hostingView)
+    /// Renders the current state, then re-arms on the next change.
+    ///
+    /// `withObservationTracking` fires `onChange` exactly once, immediately
+    /// *before* the value changes, so the redraw is deferred to the next runloop
+    /// pass (where the new value is readable) and tracking is re-established
+    /// from scratch each time.
+    private func renderAndObserve() {
+        withObservationTracking {
+            render()
+        } onChange: { [weak self] in
+            guard let self else { return }
+            Task { @MainActor in self.renderAndObserve() }
+        }
+    }
 
-        NSLayoutConstraint.activate([
-            hostingView.topAnchor.constraint(equalTo: button.topAnchor),
-            hostingView.bottomAnchor.constraint(equalTo: button.bottomAnchor),
-            hostingView.leadingAnchor.constraint(equalTo: button.leadingAnchor),
-            hostingView.trailingAnchor.constraint(equalTo: button.trailingAnchor),
-        ])
+    /// Sets the button's plain title rather than hosting a SwiftUI view.
+    ///
+    /// An `NSHostingView` pinned inside the status bar button deadlocks Auto
+    /// Layout: the button's width comes from `statusItem.length` while the
+    /// pinned constraints try to derive it from the hosting view, so SwiftUI's
+    /// frame updates and the constraint engine retrigger each other until the
+    /// stack overflows. `NSStatusBarButton` sizes a plain title natively, and a
+    /// read-only line of text gains nothing from SwiftUI.
+    private func render() {
+        statusItem.button?.title = "\(manager.currentSession.emoji) \(manager.formattedTime)"
     }
 
     @objc private func statusItemClicked() {
         onClick?()
-    }
-}
-
-/// The Menu Bar Item's contents. Read-only by design — every control lives in
-/// the Floating Panel.
-private struct StatusItemLabel: View {
-    let manager: TimerManager
-
-    var body: some View {
-        Text("\(manager.currentSession.emoji) \(manager.formattedTime)")
-            // Fixed digit widths stop the menu bar shifting on every tick.
-            .monospacedDigit()
-            .font(.system(size: 13))
-            .padding(.horizontal, 6)
     }
 }

@@ -14,16 +14,24 @@ import SwiftUI
 final class PanelController {
     private static let panelWidth: CGFloat = 420
 
-    private let hostingController: NSHostingController<PanelRootView>
+    private let rootView: PanelRootView
+
+    /// Built on first `show()`, never at launch.
+    ///
+    /// An `NSHostingController` that exists outside a window still runs layout
+    /// passes, and SwiftUI's geometry updates fight AppKit's autoresizing
+    /// constraints with nothing to settle against — the two retrigger each other
+    /// until the stack overflows. Creating it only once there is a real window
+    /// to measure inside avoids that entirely.
     private var panel: FloatingPanel?
+    private var hostingController: NSHostingController<PanelRootView>?
+
     private var clickOutsideMonitor: Any?
 
     var isVisible: Bool { panel?.isVisible ?? false }
 
     init(rootView: PanelRootView) {
-        hostingController = NSHostingController(rootView: rootView)
-        // Lets SwiftUI drive the window's height as panes change size.
-        hostingController.sizingOptions = [.preferredContentSize]
+        self.rootView = rootView
     }
 
     func toggle() {
@@ -33,12 +41,7 @@ final class PanelController {
     func show() {
         let panel = panel ?? makePanel()
 
-        panel.setContentSize(
-            NSSize(
-                width: Self.panelWidth,
-                height: max(hostingController.view.fittingSize.height, 1)
-            )
-        )
+        resizeToFit(panel)
         position(panel)
 
         // An accessory (LSUIElement) app has to activate explicitly, otherwise
@@ -55,13 +58,35 @@ final class PanelController {
     }
 
     private func makePanel() -> FloatingPanel {
+        let hostingController = NSHostingController(rootView: rootView)
         let panel = FloatingPanel(
             contentRect: NSRect(x: 0, y: 0, width: Self.panelWidth, height: 200)
         )
+
         panel.contentViewController = hostingController
         panel.onCancel = { [weak self] in self?.hide() }
+
+        self.hostingController = hostingController
         self.panel = panel
         return panel
+    }
+
+    /// Sizes the window to the content once per open.
+    ///
+    /// Deliberately not `NSHostingController.sizingOptions`, which measures
+    /// continuously and feeds the layout loop described above. The panel's width
+    /// is fixed and its height only changes between panes, so measuring on
+    /// demand is sufficient.
+    private func resizeToFit(_ panel: FloatingPanel) {
+        guard let hostingController else { return }
+
+        let fitting = hostingController.view.fittingSize
+        panel.setContentSize(
+            NSSize(
+                width: Self.panelWidth,
+                height: max(fitting.height, 1)
+            )
+        )
     }
 
     /// Centers horizontally on the screen holding the cursor, sitting slightly
