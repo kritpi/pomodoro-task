@@ -55,11 +55,17 @@ Design was locked before implementation in a grilling + domain-modeling session 
 - **The SwiftData model is named `TaskItem`, not `Task`** — a bare `Task` shadows Swift concurrency's `Task` in every file that touches it. "Task" stays the domain term in prose and UI.
 - **An in-progress Session does not survive relaunch** — accepted limitation, deliberately not fixed. See `CONTEXT.md`.
 
+### Bug: Auto Layout recursion crash (fixed, `ac521b0`)
+
+The first cut of step 2 segfaulted ~15s after launch with `EXC_BAD_ACCESS`, "Thread stack size exceeded due to excessive recursion", with no user interaction. Two independent instances of one defect: an `NSHostingView` pinned inside the `NSStatusBarButton`, and the panel's `NSHostingController` built at launch outside any window. Both left SwiftUI's geometry updates and the Auto Layout engine retriggering each other with nothing to settle against. See the implementation note appended to [ADR 0002](adr/0002-appkit-status-item-and-floating-panel.md).
+
+**Verification lesson:** the crash needed ~15 seconds to build up. A short "is the process alive?" check right after launch passes and proves nothing. Give this app a sustained run (60s+) before calling a menu bar change verified.
+
 ### Verification (to run once steps 1–6 land)
 
-- [ ] Menu bar shows `🍅 25:00`; no Dock icon; app stays running.
-- [ ] With another app focused: `⌥⇧P` starts and pauses, `⌥⇧S` skips to Short Break without incrementing counts, `⌥⇧R` resets to 25:00.
-- [ ] `⌥⇧Space` and clicking the Menu Bar Item both toggle the Floating Panel; it opens centered on the cursor's screen, takes keyboard input immediately, and dismisses on Escape and on click-outside.
+- [x] Menu bar shows `🍅 25:00`; no Dock icon; app stays running. *(confirmed on-device 2026-08-21, after fixing the Auto Layout recursion crash — see below)*
+- [x] With another app focused: `⌥⇧P` starts and pauses, `⌥⇧S` skips to Short Break without incrementing counts, `⌥⇧R` resets to 25:00. *(confirmed on-device 2026-08-21)*
+- [x] `⌥⇧Space` and clicking the Menu Bar Item both toggle the Floating Panel; it opens centered on the cursor's screen, takes keyboard input immediately, and dismisses on Escape and on click-outside. *(confirmed on-device 2026-08-21)*
 - [ ] Create a Task with an estimate, make it Active, let a Focus Session complete → the panel auto-opens to the end-of-session prompt; submitting progress + a markdown note writes a History entry.
 - [ ] History shows the entry with its note rendered as formatted markdown; daily/lifetime counts incremented.
 - [ ] Rename then delete that Task → the History entry keeps the original title (ADR 0003) and the counts do not change.
