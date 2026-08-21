@@ -9,6 +9,7 @@ import SwiftUI
 /// Pomodoro counts, and the transport controls.
 struct TimerPaneView: View {
     let manager: TimerManager
+    let store: DataStore
 
     private var sessionInCycle: Int {
         manager.completedFocusSessions % 4 + 1
@@ -27,7 +28,7 @@ struct TimerPaneView: View {
 
             VStack(spacing: 2) {
                 Text("Session \(sessionInCycle) of 4")
-                Text("Today: \(manager.dailyCompletedCount) 🍅 · Lifetime: \(manager.lifetimeCompletedCount)")
+                Text("Today: \(store.dailyPomodoroCount) 🍅 · Lifetime: \(store.lifetimePomodoroCount)")
             }
             .font(.caption)
             .foregroundStyle(.secondary)
@@ -64,7 +65,7 @@ struct TimerPaneView: View {
 }
 
 #Preview {
-    TimerPaneView(manager: TimerManager())
+    TimerPaneView(manager: TimerManager(), store: DataStore())
         .padding(20)
         .frame(width: 420)
 }

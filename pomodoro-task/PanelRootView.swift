@@ -13,10 +13,11 @@ import SwiftUI
 /// later Phase 2 steps.
 struct PanelRootView: View {
     let manager: TimerManager
+    let store: DataStore
 
     var body: some View {
         VStack(spacing: 14) {
-            TimerPaneView(manager: manager)
+            TimerPaneView(manager: manager, store: store)
 
             Divider()
 
@@ -47,5 +48,5 @@ struct PanelRootView: View {
 }
 
 #Preview {
-    PanelRootView(manager: TimerManager())
+    PanelRootView(manager: TimerManager(), store: DataStore())
 }

@@ -17,6 +17,7 @@ Architecture decisions live in [`docs/adr/`](docs/adr/) and supersede any older 
 | [0003](docs/adr/0003-history-snapshots-task-title.md) | History stores a Task title snapshot string, not a live relationship |
 | [0004](docs/adr/0004-defer-wysiwyg-note-editor.md) | Plain-text note input + read-only markdown render; WYSIWYG deferred |
 | [0005](docs/adr/0005-carbon-hotkeys-over-accessibility-monitors.md) | Global hotkeys via Carbon `RegisterEventHotKey`; no Accessibility permission |
+| [0006](docs/adr/0006-store-per-task-pomodoro-counts.md) | Per-task Pomodoro counts are stored on the Task; daily/lifetime stay derived |
 
 ## Build & Run
 

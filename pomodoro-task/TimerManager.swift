@@ -38,24 +38,27 @@ enum SessionType {
 
 @Observable
 final class TimerManager {
-    private static let dailyCountKey = "TimerManager.dailyCompletedCount"
-    private static let lifetimeCountKey = "TimerManager.lifetimeCompletedCount"
-    private static let dailyCountDateKey = "TimerManager.dailyCompletedCount.date"
     private static let focusSessionsPerCycle = 4
 
     private(set) var currentSession: SessionType = .focus
     private(set) var remainingSeconds: Int
     private(set) var isRunning = false
     private(set) var completedFocusSessions = 0
-    private(set) var dailyCompletedCount: Int
-    private(set) var lifetimeCompletedCount: Int
+
+    /// Called when a Focus Session counts down to zero naturally — i.e. one
+    /// completed Pomodoro. Skipped and reset Sessions do not fire it, and
+    /// neither do Breaks.
+    ///
+    /// A callback rather than a direct write keeps this layer free of
+    /// persistence: `TimerManager` never imports SwiftData and does not know
+    /// what an Active Task is.
+    var onPomodoroCompleted: (() -> Void)?
 
     /// Wall-clock instant the running countdown will hit zero. Recomputing
     /// `remainingSeconds` from this each tick (instead of decrementing it)
     /// keeps the countdown accurate across sleep or timer throttling.
     private var targetEndTime: Date?
     private var tickCancellable: AnyCancellable?
-    private let defaults: UserDefaults
 
     var formattedTime: String {
         let minutes = remainingSeconds / 60
@@ -63,18 +66,8 @@ final class TimerManager {
         return String(format: "%02d:%02d", minutes, seconds)
     }
 
-    init(defaults: UserDefaults = .standard) {
-        self.defaults = defaults
+    init() {
         remainingSeconds = Int(SessionType.focus.duration)
-        lifetimeCompletedCount = defaults.integer(forKey: Self.lifetimeCountKey)
-
-        let calendar = Calendar.current
-        if let storedDate = defaults.object(forKey: Self.dailyCountDateKey) as? Date,
-           calendar.isDateInToday(storedDate) {
-            dailyCompletedCount = defaults.integer(forKey: Self.dailyCountKey)
-        } else {
-            dailyCompletedCount = 0
-        }
 
         tickCancellable = Timer.publish(every: 1, on: .main, in: .common)
             .autoconnect()
@@ -129,7 +122,7 @@ final class TimerManager {
         case .focus:
             completedFocusSessions += 1
             if countsAsCompleted {
-                recordCompletedFocusSession()
+                onPomodoroCompleted?()
             }
             currentSession = completedFocusSessions.isMultiple(of: Self.focusSessionsPerCycle)
                 ? .longBreak
@@ -143,18 +136,4 @@ final class TimerManager {
         remainingSeconds = Int(currentSession.duration)
     }
 
-    private func recordCompletedFocusSession() {
-        let calendar = Calendar.current
-        let storedDate = defaults.object(forKey: Self.dailyCountDateKey) as? Date
-        if let storedDate, calendar.isDateInToday(storedDate) {
-            dailyCompletedCount += 1
-        } else {
-            dailyCompletedCount = 1
-            defaults.set(Date(), forKey: Self.dailyCountDateKey)
-        }
-        lifetimeCompletedCount += 1
-
-        defaults.set(dailyCompletedCount, forKey: Self.dailyCountKey)
-        defaults.set(lifetimeCompletedCount, forKey: Self.lifetimeCountKey)
-    }
 }

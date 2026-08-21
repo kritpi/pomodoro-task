@@ -14,6 +14,7 @@ import SwiftUI
 /// dropdown — see ADR 0002.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var dataStore: DataStore?
     private var timerManager: TimerManager?
     private var hotKeyManager: HotKeyManager?
     private var statusItemController: StatusItemController?
@@ -24,8 +25,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // menu bar, but still able to activate and own a key window.
         NSApp.setActivationPolicy(.accessory)
 
+        let dataStore = DataStore()
         let timerManager = TimerManager()
-        let panelController = PanelController(rootView: PanelRootView(manager: timerManager))
+
+        // Steps 4-5 replace this with the Active Task and the end-of-session
+        // prompt; for now every Pomodoro is recorded as untracked so the
+        // daily/lifetime counts are live.
+        timerManager.onPomodoroCompleted = {
+            dataStore.recordPomodoro(task: nil, progressPercent: nil, note: "")
+        }
+
+        let panelController = PanelController(
+            rootView: PanelRootView(manager: timerManager, store: dataStore)
+        )
 
         let statusItemController = StatusItemController(manager: timerManager)
         statusItemController.onClick = { panelController.toggle() }
@@ -44,6 +56,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
 
+        self.dataStore = dataStore
         self.timerManager = timerManager
         self.panelController = panelController
         self.statusItemController = statusItemController

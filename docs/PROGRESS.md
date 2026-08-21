@@ -42,7 +42,7 @@ Design was locked before implementation in a grilling + domain-modeling session 
 | 0 | Reconcile `CLAUDE.md` / `PROGRESS.md` with ADR 0002; capture the hotkey spec and the relaunch limitation | done |
 | 1 | Global hotkeys (`HotKeyManager.swift`) | done |
 | 2 | ADR 0002 rewrite: `NSStatusItem` + `NSPanel`, focus & dismissal lifecycle | done |
-| 3 | SwiftData layer (`TaskItem`, `HistoryEntry`); drop the `UserDefaults` counters per ADR 0001 | not started |
+| 3 | SwiftData layer (`TaskItem`, `HistoryEntry`); drop the `UserDefaults` counters per ADR 0001 | done |
 | 4 | Task CRUD + Active Task selection | not started |
 | 5 | End-of-session prompt (progress slider + plain-text note) | not started |
 | 6 | History view with read-only markdown rendering | not started |
@@ -52,6 +52,7 @@ Design was locked before implementation in a grilling + domain-modeling session 
 - **Global hotkeys use Carbon `RegisterEventHotKey`, not Accessibility event monitors.** The original spec called for `NSEvent.addGlobalMonitorForEvents` plus an `AXIsProcessTrustedWithOptions` permission prompt. That cannot work here: the target sets `ENABLE_APP_SANDBOX = YES`, and a sandboxed process cannot become Accessibility-trusted, so the monitor would register successfully and then silently never fire. `RegisterEventHotKey` works inside the sandbox and needs no permission at all, which removes the permission-prompt UI from the phase. See [ADR 0005](adr/0005-carbon-hotkeys-over-accessibility-monitors.md).
 - **Hotkeys:** `⌥⇧P` start/pause · `⌥⇧S` skip · `⌥⇧R` reset · `⌥⇧Space` toggle the Floating Panel. Hardcoded; no remapping UI this phase.
 - **A completed Break does nothing** — no panel, no prompt; the Menu Bar Item just flips to 🍅. There is no Progress or note to capture for a Break, so stealing focus would interrupt for nothing. Surfacing Break completion is left to Phase 3 notifications.
+- **A Task's own completed-Pomodoro count is stored on the Task, not derived from History.** ADR 0003 gives History only a title *snapshot*, so counting entries by title would zero a Task's count on rename and pool the counts of two same-titled Tasks. Daily/lifetime totals stay derived because they never filter by task identity. See [ADR 0006](adr/0006-store-per-task-pomodoro-counts.md).
 - **The SwiftData model is named `TaskItem`, not `Task`** — a bare `Task` shadows Swift concurrency's `Task` in every file that touches it. "Task" stays the domain term in prose and UI.
 - **An in-progress Session does not survive relaunch** — accepted limitation, deliberately not fixed. See `CONTEXT.md`.
 
