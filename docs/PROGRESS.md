@@ -44,7 +44,7 @@ Design was locked before implementation in a grilling + domain-modeling session 
 | 2 | ADR 0002 rewrite: `NSStatusItem` + `NSPanel`, focus & dismissal lifecycle | done |
 | 3 | SwiftData layer (`TaskItem`, `HistoryEntry`); drop the `UserDefaults` counters per ADR 0001 | done |
 | 4 | Task CRUD + Active Task selection | done |
-| 5 | End-of-session prompt (progress slider + plain-text note) | not started |
+| 5 | End-of-session prompt (progress slider + plain-text note) | done |
 | 6 | History view with read-only markdown rendering | not started |
 
 ### Decisions made during Phase 2 implementation
@@ -55,6 +55,8 @@ Design was locked before implementation in a grilling + domain-modeling session 
 - **The Active Task lives on a `SessionCoordinator`, not on `TimerManager`.** The Active Task is a `TaskItem` — a SwiftData model — and CLAUDE.md keeps persistence out of the timer layer. `TimerManager` stays a pure state machine that reports a Pomodoro finished; the coordinator decides what it was for and writes it down.
 - **A Task's own completed-Pomodoro count is stored on the Task, not derived from History.** ADR 0003 gives History only a title *snapshot*, so counting entries by title would zero a Task's count on rename and pool the counts of two same-titled Tasks. Daily/lifetime totals stay derived because they never filter by task identity. See [ADR 0006](adr/0006-store-per-task-pomodoro-counts.md).
 - **The SwiftData model is named `TaskItem`, not `Task`** — a bare `Task` shadows Swift concurrency's `Task` in every file that touches it. "Task" stays the domain term in prose and UI.
+- **A completed Pomodoro is banked immediately, not on prompt submission.** The History entry is written the moment the Session completes and the prompt fills in Progress and the note afterwards, so dismissing the prompt costs the note but never the Pomodoro.
+- **`fastForwardToEnd()` is a `#if DEBUG` affordance** for reaching end-of-session behavior without waiting 25 minutes. Unlike `skip()` it takes the same path a natural completion does, so it *does* count and *does* raise the prompt — that is the point of it. It is debug-only because in a release build it would be a one-click way to inflate your own Pomodoro counts.
 - **An in-progress Session does not survive relaunch** — accepted limitation, deliberately not fixed. See `CONTEXT.md`.
 
 ### Bug: Auto Layout recursion crash (fixed, `ac521b0`)
@@ -68,7 +70,7 @@ The first cut of step 2 segfaulted ~15s after launch with `EXC_BAD_ACCESS`, "Thr
 - [x] Menu bar shows `🍅 25:00`; no Dock icon; app stays running. *(confirmed on-device 2026-08-21, after fixing the Auto Layout recursion crash — see below)*
 - [x] With another app focused: `⌥⇧P` starts and pauses, `⌥⇧S` skips to Short Break without incrementing counts, `⌥⇧R` resets to 25:00. *(confirmed on-device 2026-08-21)*
 - [x] `⌥⇧Space` and clicking the Menu Bar Item both toggle the Floating Panel; it opens centered on the cursor's screen, takes keyboard input immediately, and dismisses on Escape and on click-outside. *(confirmed on-device 2026-08-21)*
-- [ ] Create a Task with an estimate, make it Active, let a Focus Session complete → the panel auto-opens to the end-of-session prompt; submitting progress + a markdown note writes a History entry.
+- [ ] Create a Task with an estimate, make it Active, let a Focus Session complete → the panel auto-opens to the end-of-session prompt; submitting progress + a markdown note writes a History entry. *(use the debug ⏭ fast-forward button rather than waiting 25 minutes)*
 - [ ] History shows the entry with its note rendered as formatted markdown; daily/lifetime counts incremented.
 - [ ] Rename then delete that Task → the History entry keeps the original title (ADR 0003) and the counts do not change.
 - [ ] Let a Break complete → nothing opens; Menu Bar Item flips to 🍅.

@@ -80,6 +80,12 @@ final class PanelController {
     private func resizeToFit(_ panel: FloatingPanel) {
         guard let hostingController else { return }
 
+        // The panel may already be open with different content (the prompt
+        // replacing the timer panes), and SwiftUI has not necessarily laid that
+        // out yet. One forced pass before measuring — not the continuous
+        // measurement that caused the earlier layout recursion.
+        hostingController.view.layoutSubtreeIfNeeded()
+
         let fitting = hostingController.view.fittingSize
         panel.setContentSize(
             NSSize(

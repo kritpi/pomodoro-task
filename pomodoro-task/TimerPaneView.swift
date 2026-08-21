@@ -64,6 +64,16 @@ struct TimerPaneView: View {
                         .frame(width: 28, height: 24)
                 }
                 .help("Reset (⌥⇧R)")
+
+                #if DEBUG
+                Button {
+                    manager.fastForwardToEnd()
+                } label: {
+                    Image(systemName: "forward.frame.fill")
+                        .frame(width: 28, height: 24)
+                }
+                .help("Debug: jump to the end of this session, counting it as completed")
+                #endif
             }
             .buttonStyle(.bordered)
         }

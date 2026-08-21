@@ -139,7 +139,8 @@ final class DataStore {
 
     /// Records one completed Pomodoro and credits its Task, in a single save so
     /// the entry and the Task's count commit together (ADR 0006).
-    func recordPomodoro(task: TaskItem?, progressPercent: Int?, note: String) {
+    @discardableResult
+    func recordPomodoro(task: TaskItem?, progressPercent: Int?, note: String) -> HistoryEntry {
         let entry = HistoryEntry(
             taskTitleSnapshot: task?.title,
             progressPercent: progressPercent,
@@ -150,6 +151,20 @@ final class DataStore {
         save()
         refreshCounts()
         refreshTasks()
+        return entry
+    }
+
+    /// Fills in the Progress and note the end-of-session prompt collected.
+    ///
+    /// The entry is written the moment the Pomodoro completes, so the count can
+    /// never be lost by dismissing the prompt; this fills in the rest while the
+    /// prompt is still on screen. It is not a licence to rewrite History later —
+    /// whether a past entry can be edited after the fact is still an open
+    /// question.
+    func completePrompt(for entry: HistoryEntry, progressPercent: Int, note: String) {
+        entry.progressPercent = progressPercent
+        entry.note = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        save()
     }
 
     /// Every Pomodoro, most recent first.

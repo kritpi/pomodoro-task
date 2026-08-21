@@ -19,6 +19,13 @@ final class SessionCoordinator {
     /// `nil` when the Session is untracked. At most one at a time.
     private(set) var activeTask: TaskItem?
 
+    /// The just-completed Pomodoro awaiting Progress and a note, or `nil` when
+    /// no prompt is showing.
+    private(set) var pendingPrompt: PendingPrompt?
+
+    /// Asks the panel to open on the prompt. Set by the composition root.
+    @ObservationIgnored var onPromptRequested: (() -> Void)?
+
     @ObservationIgnored private let timerManager: TimerManager
     @ObservationIgnored private let store: DataStore
 
@@ -82,13 +89,54 @@ final class SessionCoordinator {
         store.deleteTask(task)
     }
 
+    // MARK: - End-of-session prompt
+
     /// Credits the Task active *at this moment* — not the one active when the
     /// Session started, and never a split (CONTEXT.md).
     ///
-    /// Step 5 routes this through the end-of-session prompt when there is an
-    /// Active Task; until then every Pomodoro is written straight through with
-    /// no Progress or note.
+    /// The History entry is written straight away rather than held until the
+    /// prompt is submitted. A finished Pomodoro is earned, and losing it because
+    /// the panel was dismissed would be worse than an entry with no note. The
+    /// prompt fills in Progress and the note afterwards.
     private func recordCompletedPomodoro() {
-        store.recordPomodoro(task: activeTask, progressPercent: nil, note: "")
+        let creditedTask = activeTask
+        let entry = store.recordPomodoro(task: creditedTask, progressPercent: nil, note: "")
+
+        // The prompt only appears for a Session that had an Active Task — there
+        // is nothing to attribute Progress to otherwise (CONTEXT.md).
+        guard let creditedTask else { return }
+
+        pendingPrompt = PendingPrompt(entry: entry, taskTitle: creditedTask.title)
+        onPromptRequested?()
     }
+
+    /// Saves the Progress and note against the Pomodoro that triggered the
+    /// prompt — the entry captured at completion, so switching the Active Task
+    /// while the prompt is open cannot redirect the credit.
+    func submitPrompt(progressPercent: Int, note: String) {
+        guard let pendingPrompt else { return }
+
+        store.completePrompt(
+            for: pendingPrompt.entry,
+            progressPercent: progressPercent,
+            note: note
+        )
+        self.pendingPrompt = nil
+    }
+
+    /// Closes the prompt without Progress or a note. The Pomodoro itself is
+    /// already recorded and still counts.
+    func dismissPrompt() {
+        pendingPrompt = nil
+    }
+}
+
+/// A completed Pomodoro waiting on the end-of-session prompt.
+struct PendingPrompt {
+    /// Already persisted; the prompt updates it in place.
+    let entry: HistoryEntry
+
+    /// Snapshotted so the prompt keeps naming the Task it credited even if the
+    /// Active Task changes underneath it.
+    let taskTitle: String
 }

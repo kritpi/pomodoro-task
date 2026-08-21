@@ -103,6 +103,27 @@ final class TimerManager {
         remainingSeconds = Int(currentSession.duration)
     }
 
+    #if DEBUG
+    /// Jumps straight to the end of the current Session, exactly as if it had
+    /// counted down naturally — a Focus Session fast-forwarded this way *is* a
+    /// completed Pomodoro and fires `onPomodoroCompleted`.
+    ///
+    /// This is the difference from `skip()`, which advances the state machine
+    /// without crediting anything. Fast-forward exists to reach end-of-session
+    /// behavior without waiting 25 minutes, so it has to take the same path a
+    /// real completion does.
+    ///
+    /// Debug builds only: in a release build it would be a one-click way to
+    /// inflate your own Pomodoro counts, which defeats the point of counting.
+    /// It works whether or not the Session is currently running.
+    func fastForwardToEnd() {
+        targetEndTime = nil
+        isRunning = false
+        remainingSeconds = 0
+        advanceToNextSession(countsAsCompleted: true)
+    }
+    #endif
+
     private func tick() {
         guard isRunning, let targetEndTime else { return }
         updateRemainingSeconds(from: targetEndTime)

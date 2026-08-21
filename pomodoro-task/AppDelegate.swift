@@ -33,6 +33,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Task is active at completion.
         let sessionCoordinator = SessionCoordinator(timerManager: timerManager, store: dataStore)
 
+        // A completed Pomodoro with an Active Task pulls the panel open on the
+        // prompt (CONTEXT.md). Phase 3 notifications are expected to soften this.
         let panelController = PanelController(
             rootView: PanelRootView(
                 manager: timerManager,
@@ -57,6 +59,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 panelController.toggle()
             }
         }
+
+        sessionCoordinator.onPromptRequested = { panelController.show() }
 
         self.dataStore = dataStore
         self.timerManager = timerManager

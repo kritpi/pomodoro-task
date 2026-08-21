@@ -18,11 +18,23 @@ struct PanelRootView: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            TimerPaneView(manager: manager, store: store, coordinator: coordinator)
+            // A completed Pomodoro takes over the whole panel — the prompt is
+            // the only thing worth doing in the moment it appears.
+            if let prompt = coordinator.pendingPrompt {
+                SessionPromptView(
+                    prompt: prompt,
+                    onSubmit: { progress, note in
+                        coordinator.submitPrompt(progressPercent: progress, note: note)
+                    },
+                    onDismiss: { coordinator.dismissPrompt() }
+                )
+            } else {
+                TimerPaneView(manager: manager, store: store, coordinator: coordinator)
 
-            Divider()
+                Divider()
 
-            TaskListView(store: store, coordinator: coordinator)
+                TaskListView(store: store, coordinator: coordinator)
+            }
 
             Divider()
 
