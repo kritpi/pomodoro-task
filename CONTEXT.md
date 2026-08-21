@@ -22,6 +22,7 @@ _Avoid_: Popover, panel (alone, ambiguous), dropdown
 
 **Task**:
 A unit of work the user is tracking, with an estimated Pomodoro count. Optional — a Session can run with no active Task ("untracked"). Only defined starting Phase 2; does not exist in the Phase 1 codebase.
+_In code_: the type is named `TaskItem`, not `Task` — a bare `Task` would shadow Swift concurrency's `Task` in every file that touches it. "Task" remains the domain term in prose, UI, and commits.
 
 **Active Task**:
 The Task currently selected as the target for the in-progress (or about-to-start) Focus Session. At most one Task is active at a time. A Session with no Active Task is untracked.
@@ -47,3 +48,6 @@ _Avoid_: Completion (ambiguous with the completed-Pomodoro count; use "Progress"
 - When a Focus Session with an Active Task completes naturally, the Floating Panel auto-opens directly to the end-of-session prompt (Phase 2). This is expected to be softened once Phase 3 native notifications exist (e.g. notify instead of force-opening).
 - A Task's completed Pomodoro count can exceed its estimate (shown as an overrun, e.g. "6/4"), and is never capped. The estimate is never silently auto-adjusted to match actuals — it stays the user's original guess.
 - The end-of-session note is plain-text input (raw markdown syntax, no live/WYSIWYG conversion while typing) in Phase 2, rendered read-only as formatted markdown wherever it's displayed (e.g. History). Inline WYSIWYG editing is deferred to a later phase (see ADR 0004).
+- A completed **Break** Session does not open the Floating Panel or prompt at all — it silently advances to the next Focus Session and the Menu Bar Item flips to 🍅. There is no Progress or note to capture for a Break, so stealing focus would interrupt for nothing. Surfacing Break completion is left to Phase 3 notifications. (The auto-open rule above applies to Focus Sessions only.)
+- Global hotkeys are hardcoded and permission-free: `⌥⇧P` start/pause, `⌥⇧S` skip, `⌥⇧R` reset, `⌥⇧Space` toggle the Floating Panel. No user-remapping UI in Phase 2 (see ADR 0005).
+- An in-progress Session does **not** survive app relaunch — `targetEndTime` and the Active Task are in-memory only, so a relaunch mid-Session starts fresh at 25:00 and untracked. Accepted deliberately: for a long-running menu bar utility a relaunch mid-Session is rare, and crash-safe Session persistence isn't worth the complexity yet. Do not "fix" this unprompted.
