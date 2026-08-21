@@ -16,6 +16,7 @@ import SwiftUI
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var dataStore: DataStore?
     private var timerManager: TimerManager?
+    private var sessionCoordinator: SessionCoordinator?
     private var hotKeyManager: HotKeyManager?
     private var statusItemController: StatusItemController?
     private var panelController: PanelController?
@@ -28,15 +29,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let dataStore = DataStore()
         let timerManager = TimerManager()
 
-        // Steps 4-5 replace this with the Active Task and the end-of-session
-        // prompt; for now every Pomodoro is recorded as untracked so the
-        // daily/lifetime counts are live.
-        timerManager.onPomodoroCompleted = {
-            dataStore.recordPomodoro(task: nil, progressPercent: nil, note: "")
-        }
+        // The coordinator takes over `onPomodoroCompleted`, crediting whichever
+        // Task is active at completion.
+        let sessionCoordinator = SessionCoordinator(timerManager: timerManager, store: dataStore)
 
         let panelController = PanelController(
-            rootView: PanelRootView(manager: timerManager, store: dataStore)
+            rootView: PanelRootView(
+                manager: timerManager,
+                store: dataStore,
+                coordinator: sessionCoordinator
+            )
         )
 
         let statusItemController = StatusItemController(manager: timerManager)
@@ -58,6 +60,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         self.dataStore = dataStore
         self.timerManager = timerManager
+        self.sessionCoordinator = sessionCoordinator
         self.panelController = panelController
         self.statusItemController = statusItemController
         self.hotKeyManager = hotKeyManager

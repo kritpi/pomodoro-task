@@ -25,17 +25,33 @@ final class DataStore {
     /// Lifetime Pomodoros. Same caching arrangement as `dailyPomodoroCount`.
     private(set) var lifetimePomodoroCount = 0
 
+    /// Open Tasks, newest first — the default contents of the Task list.
+    private(set) var openTasks: [TaskItem] = []
+
+    /// Completed Tasks, hidden behind a disclosure toggle so they stay out of
+    /// the picker by default (CONTEXT.md).
+    private(set) var completedTasks: [TaskItem] = []
+
     @ObservationIgnored let container: ModelContainer
 
     private let logger = Logger(subsystem: "amp2q.pomodoro-task", category: "DataStore")
 
     private var context: ModelContext { container.mainContext }
 
-    init() {
+    /// - Parameter inMemory: Use a throwaway store instead of the on-disk one.
+    ///   SwiftUI previews pass `true` so they don't write into real history.
+    init(inMemory: Bool = false) {
         let schema = Schema([TaskItem.self, HistoryEntry.self])
 
         do {
-            container = try ModelContainer(for: schema)
+            if inMemory {
+                container = try ModelContainer(
+                    for: schema,
+                    configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+                )
+            } else {
+                container = try ModelContainer(for: schema)
+            }
         } catch {
             // A menu bar timer that refuses to launch is worse than one that
             // forgets. Fall back to memory so the timer still works, and say so
@@ -48,6 +64,7 @@ final class DataStore {
         }
 
         refreshCounts()
+        refreshTasks()
     }
 
     // MARK: - Pomodoro counts
@@ -75,16 +92,23 @@ final class DataStore {
 
     // MARK: - Tasks
 
-    /// Tasks for the picker, newest first. Completed Tasks are excluded by
-    /// default — selecting one as Active reopens it (CONTEXT.md).
-    func tasks(includingCompleted: Bool = false) -> [TaskItem] {
-        var descriptor = FetchDescriptor<TaskItem>(
-            sortBy: [SortDescriptor(\.createdAt, order: .reverse)]
+    /// Reloads the cached Task lists. Called after every write, for the same
+    /// reason as `refreshCounts` — SwiftUI needs observable properties to read.
+    func refreshTasks() {
+        let byNewest = [SortDescriptor(\TaskItem.createdAt, order: .reverse)]
+
+        openTasks = fetch(
+            FetchDescriptor<TaskItem>(
+                predicate: #Predicate { !$0.isCompleted },
+                sortBy: byNewest
+            )
         )
-        if !includingCompleted {
-            descriptor.predicate = #Predicate { !$0.isCompleted }
-        }
-        return fetch(descriptor)
+        completedTasks = fetch(
+            FetchDescriptor<TaskItem>(
+                predicate: #Predicate { $0.isCompleted },
+                sortBy: byNewest
+            )
+        )
     }
 
     @discardableResult
@@ -92,6 +116,7 @@ final class DataStore {
         let task = TaskItem(title: title, estimatedPomodoros: estimatedPomodoros)
         context.insert(task)
         save()
+        refreshTasks()
         return task
     }
 
@@ -100,12 +125,14 @@ final class DataStore {
         // (ADR 0003) — only the Task's own completed count goes with it.
         context.delete(task)
         save()
+        refreshTasks()
     }
 
     /// Persists in-place edits to a Task (rename, estimate change, completion
     /// toggle), which SwiftData tracks on the model object itself.
     func saveChanges() {
         save()
+        refreshTasks()
     }
 
     // MARK: - History
@@ -122,6 +149,7 @@ final class DataStore {
         task?.completedPomodoros += 1
         save()
         refreshCounts()
+        refreshTasks()
     }
 
     /// Every Pomodoro, most recent first.

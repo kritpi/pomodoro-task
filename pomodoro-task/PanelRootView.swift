@@ -14,10 +14,15 @@ import SwiftUI
 struct PanelRootView: View {
     let manager: TimerManager
     let store: DataStore
+    let coordinator: SessionCoordinator
 
     var body: some View {
         VStack(spacing: 14) {
-            TimerPaneView(manager: manager, store: store)
+            TimerPaneView(manager: manager, store: store, coordinator: coordinator)
+
+            Divider()
+
+            TaskListView(store: store, coordinator: coordinator)
 
             Divider()
 
@@ -48,5 +53,11 @@ struct PanelRootView: View {
 }
 
 #Preview {
-    PanelRootView(manager: TimerManager(), store: DataStore())
+    let manager = TimerManager()
+    let store = DataStore(inMemory: true)
+    return PanelRootView(
+        manager: manager,
+        store: store,
+        coordinator: SessionCoordinator(timerManager: manager, store: store)
+    )
 }

@@ -10,6 +10,7 @@ import SwiftUI
 struct TimerPaneView: View {
     let manager: TimerManager
     let store: DataStore
+    let coordinator: SessionCoordinator
 
     private var sessionInCycle: Int {
         manager.completedFocusSessions % 4 + 1
@@ -24,6 +25,11 @@ struct TimerPaneView: View {
                 Text(manager.formattedTime)
                     .font(.system(size: 56, weight: .semibold, design: .rounded))
                     .monospacedDigit()
+
+                Text(coordinator.activeTask?.title ?? "Untracked session")
+                    .font(.callout)
+                    .foregroundStyle(coordinator.activeTask == nil ? .tertiary : .secondary)
+                    .lineLimit(1)
             }
 
             VStack(spacing: 2) {
@@ -65,7 +71,13 @@ struct TimerPaneView: View {
 }
 
 #Preview {
-    TimerPaneView(manager: TimerManager(), store: DataStore())
+    let manager = TimerManager()
+    let store = DataStore(inMemory: true)
+    return TimerPaneView(
+        manager: manager,
+        store: store,
+        coordinator: SessionCoordinator(timerManager: manager, store: store)
+    )
         .padding(20)
         .frame(width: 420)
 }
